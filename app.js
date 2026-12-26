@@ -81,7 +81,8 @@ const state = {
     timeWarp: 1.0,
     isMuted: false,
     flashIntensity: 0,
-    rotationAngle: 0
+    rotationAngle: 0,
+    orbitTime: 0
 };
 
 // --- 3. REFERENCIAS AL DOM ---
@@ -109,6 +110,8 @@ const dom = {
     hudPeriod: document.getElementById('hudPeriod'),
     hudFreq: document.getElementById('hudFreq'),
     hudRpm: document.getElementById('hudRpm'),
+    hudRatio: document.getElementById('hudRatio'),
+    warpPresetBtns: document.querySelectorAll('.btn-preset'),
     currentModeTag: document.getElementById('currentModeTag'),
     toneCodePreview: document.getElementById('toneCodePreview'),
     waveformStatus: document.getElementById('waveformStatus'),
@@ -606,6 +609,194 @@ const stars = Array.from({ length: 60 }, () => ({
 let lastTimestamp = performance.now();
 
 /**
+ * Calcula un perfil visual único para cada púlsar basado en sus datos físicos
+ * (frecuencia de rotación, distancia y particularidades astronómicas).
+ */
+function getPulsarVisualProfile(pulsar) {
+    const logFreq = Math.log10(Math.max(pulsar.frequencyHz, 0.1));
+    const freqNorm = Math.min(Math.max((logFreq + 0.2) / 3.2, 0), 1);
+    const distNorm = Math.min(Math.max(pulsar.distanceKpc / 6.0, 0.05), 1);
+
+    // Velocidad visual en escala logarítmica para que los 6 púlsares se distingan claramente
+    // sin quedar recortados al mismo tope.
+    const baseVisualSpeed = 1.2 + Math.pow(freqNorm, 1.15) * 16.8;
+
+    // Paleta por defecto derivada de la energía (frecuencia)
+    let profile = {
+        freqNorm,
+        distNorm,
+        baseVisualSpeed,
+        coreInner: '#ffffff',
+        coreMid: '#a6f0ff',
+        coreOuter: '#00d4ff',
+        coreEdge: '#052345',
+        beamInner: 'rgba(255, 255, 255, 0.95)',
+        beamMid: 'rgba(0, 242, 254, 0.72)',
+        beamOuter: 'rgba(138, 43, 226, 0.35)',
+        beamFade: 'rgba(0, 242, 254, 0)',
+        fieldColor: 'rgba(79, 172, 254, 0.28)',
+        flashRGB: '0, 242, 254',
+        flashAltRGB: '79, 172, 254',
+        waveColor: '#00f2fe',
+        waveGlow: 'rgba(0, 242, 254, 0.8)',
+        coreRadius: 16 + (1 - freqNorm) * 6,
+        beamLength: 132 + (1 - distNorm) * 32,
+        beamSpread: 0.16 + freqNorm * 0.22,
+        fieldCount: 3 + Math.round(freqNorm * 3),
+        fieldScale: 1.0 - freqNorm * 0.28,
+        trailSteps: Math.round(2 + freqNorm * 10),
+        trailArc: 0.08 + freqNorm * 0.42,
+        special: null,
+        label: 'Púlsar Estándar'
+    };
+
+    const palettes = {
+        'psr-b1919-21': {
+            // LGM-1: faro de radio clásico, lento y nítido (ámbar/dorado)
+            coreMid: '#ffe6a3',
+            coreOuter: '#ffaa2b',
+            coreEdge: '#3b1e00',
+            beamMid: 'rgba(255, 196, 77, 0.78)',
+            beamOuter: 'rgba(255, 115, 36, 0.34)',
+            beamFade: 'rgba(255, 170, 43, 0)',
+            fieldColor: 'rgba(255, 196, 77, 0.30)',
+            flashRGB: '255, 196, 77',
+            flashAltRGB: '255, 120, 40',
+            waveColor: '#ffbe4f',
+            waveGlow: 'rgba(255, 190, 79, 0.8)',
+            coreRadius: 21,
+            beamLength: 162,
+            beamSpread: 0.13,
+            fieldCount: 3,
+            fieldScale: 1.15,
+            trailSteps: 1,
+            trailArc: 0.05,
+            label: 'Radio Púlsar Lento'
+        },
+        'psr-b0833-45': {
+            // Vela: cercano, joven y brillante (verde-agua / esmeralda cian)
+            coreMid: '#b5ffe8',
+            coreOuter: '#00e6a8',
+            coreEdge: '#033329',
+            beamMid: 'rgba(0, 230, 168, 0.76)',
+            beamOuter: 'rgba(0, 168, 255, 0.36)',
+            beamFade: 'rgba(0, 230, 168, 0)',
+            fieldColor: 'rgba(0, 230, 168, 0.30)',
+            flashRGB: '0, 230, 168',
+            flashAltRGB: '0, 168, 255',
+            waveColor: '#00e6a8',
+            waveGlow: 'rgba(0, 230, 168, 0.8)',
+            coreRadius: 19,
+            beamLength: 158,
+            beamSpread: 0.21,
+            fieldCount: 4,
+            fieldScale: 1.0,
+            trailSteps: 4,
+            trailArc: 0.16,
+            label: 'Púlsar Joven (Vela)'
+        },
+        'psr-b0531-21': {
+            // Crab: remanente de supernova energético (cian eléctrico + nebulosa)
+            coreMid: '#a6f0ff',
+            coreOuter: '#00c8ff',
+            coreEdge: '#052345',
+            beamMid: 'rgba(0, 224, 255, 0.82)',
+            beamOuter: 'rgba(92, 118, 255, 0.42)',
+            beamFade: 'rgba(0, 200, 255, 0)',
+            fieldColor: 'rgba(79, 172, 254, 0.34)',
+            flashRGB: '0, 224, 255',
+            flashAltRGB: '92, 118, 255',
+            waveColor: '#00e0ff',
+            waveGlow: 'rgba(0, 224, 255, 0.8)',
+            coreRadius: 18,
+            beamLength: 152,
+            beamSpread: 0.24,
+            fieldCount: 5,
+            fieldScale: 0.92,
+            trailSteps: 6,
+            trailArc: 0.24,
+            special: 'nebula',
+            label: 'Remanente de Supernova'
+        },
+        'psr-j0737-3039a': {
+            // Sistema de doble púlsar (azul cobalto + compañera binaria)
+            coreMid: '#c4d8ff',
+            coreOuter: '#5b8cff',
+            coreEdge: '#0e1b4d',
+            beamMid: 'rgba(91, 140, 255, 0.80)',
+            beamOuter: 'rgba(255, 92, 173, 0.38)',
+            beamFade: 'rgba(91, 140, 255, 0)',
+            fieldColor: 'rgba(130, 165, 255, 0.32)',
+            flashRGB: '91, 140, 255',
+            flashAltRGB: '255, 92, 173',
+            waveColor: '#739eff',
+            waveGlow: 'rgba(115, 158, 255, 0.8)',
+            coreRadius: 15,
+            beamLength: 140,
+            beamSpread: 0.22,
+            fieldCount: 4,
+            fieldScale: 0.85,
+            trailSteps: 7,
+            trailArc: 0.28,
+            special: 'binary',
+            label: 'Sistema Binario'
+        },
+        'psr-b1257-12': {
+            // Lich: púlsar milisegundo con sistema exoplanetario (violeta/amatista + 3 órbitas)
+            coreMid: '#f0c4ff',
+            coreOuter: '#c44dff',
+            coreEdge: '#2b0947',
+            beamMid: 'rgba(196, 77, 255, 0.78)',
+            beamOuter: 'rgba(0, 242, 254, 0.34)',
+            beamFade: 'rgba(196, 77, 255, 0)',
+            fieldColor: 'rgba(196, 110, 255, 0.30)',
+            flashRGB: '196, 77, 255',
+            flashAltRGB: '120, 210, 255',
+            waveColor: '#d070ff',
+            waveGlow: 'rgba(208, 112, 255, 0.8)',
+            coreRadius: 14,
+            beamLength: 136,
+            beamSpread: 0.29,
+            fieldCount: 4,
+            fieldScale: 0.76,
+            trailSteps: 10,
+            trailArc: 0.42,
+            special: 'exoplanets',
+            label: 'Con Exoplanetas'
+        },
+        'psr-j1748-2446ad': {
+            // El más rápido conocido (716 Hz): magenta-blanco incandescente + estela extrema
+            coreMid: '#ffd6ee',
+            coreOuter: '#ff3b9a',
+            coreEdge: '#400525',
+            beamMid: 'rgba(255, 77, 166, 0.82)',
+            beamOuter: 'rgba(138, 43, 226, 0.44)',
+            beamFade: 'rgba(255, 59, 154, 0)',
+            fieldColor: 'rgba(255, 110, 190, 0.34)',
+            flashRGB: '255, 77, 166',
+            flashAltRGB: '255, 220, 240',
+            waveColor: '#ff5cad',
+            waveGlow: 'rgba(255, 92, 173, 0.85)',
+            coreRadius: 12,
+            beamLength: 155,
+            beamSpread: 0.36,
+            fieldCount: 6,
+            fieldScale: 0.68,
+            trailSteps: 14,
+            trailArc: 0.62,
+            special: 'millisecond',
+            label: 'Milisegundo Ultrarrápido'
+        }
+    };
+
+    if (palettes[pulsar.id]) {
+        profile = { ...profile, ...palettes[pulsar.id] };
+    }
+
+    return profile;
+}
+
+/**
  * Sincroniza la resolución interna del canvas con su tamaño real renderizado en pantalla (DPR)
  */
 function syncCanvasResolutions() {
@@ -635,7 +826,7 @@ function syncCanvasResolutions() {
  * Ciclo de renderizado de la estrella de neutrones y el osciloscopio
  */
 function animationLoop(timestamp) {
-    const dt = (timestamp - lastTimestamp) / 1000;
+    const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
     lastTimestamp = timestamp;
 
     syncCanvasResolutions();
@@ -646,7 +837,7 @@ function animationLoop(timestamp) {
 }
 
 /**
- * Dibuja la estrella de neutrones, sus conos de radiación y el destello de faro de forma escalada
+ * Dibuja la estrella de neutrones, sus conos de radiación y rasgos propios de cada púlsar
  */
 function renderObservatory(dt) {
     const width = dom.pulsarCanvas.width;
@@ -669,39 +860,107 @@ function renderObservatory(dt) {
 
     if (!state.selectedPulsar) return;
 
-    // 2. Velocidad de rotación angular
-    const angularSpeed = (2 * Math.PI / state.selectedPulsar.periodSeconds) * state.timeWarp;
-    const visualSpeed = Math.min(angularSpeed, 25);
+    const profile = getPulsarVisualProfile(state.selectedPulsar);
+
+    // 2. Velocidad visual diferenciada en escala logarítmica y modulada por Time Warp
+    const warpFactor = Math.pow(Math.max(state.timeWarp, 0.01), 0.55);
+    const visualSpeed = profile.baseVisualSpeed * warpFactor;
     state.rotationAngle += visualSpeed * dt;
+    state.orbitTime += dt * (0.5 + 0.5 * warpFactor);
 
     // 3. Destello de pulso (Flash cósmico)
-    if (state.flashIntensity > 0.02) {
-        state.flashIntensity -= dt * 3.5;
+    if (state.flashIntensity > 0.01) {
+        state.flashIntensity = Math.max(0, state.flashIntensity - dt * 3.5);
         const grad = pulsarCtx.createRadialGradient(centerX, centerY, 5 * scale, centerX, centerY, 220 * scale);
-        grad.addColorStop(0, `rgba(0, 242, 254, ${state.flashIntensity * 0.55})`);
-        grad.addColorStop(0.5, `rgba(79, 172, 254, ${state.flashIntensity * 0.22})`);
+        grad.addColorStop(0, `rgba(${profile.flashRGB}, ${state.flashIntensity * 0.52})`);
+        grad.addColorStop(0.5, `rgba(${profile.flashAltRGB}, ${state.flashIntensity * 0.22})`);
         grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
         pulsarCtx.fillStyle = grad;
         pulsarCtx.fillRect(0, 0, width, height);
     }
 
-    // 4. Conos de Radiación (Relativistic Jets escalados)
     pulsarCtx.save();
     pulsarCtx.translate(centerX, centerY);
 
-    const beamLength = 150 * scale;
-    const beamSpread = 0.28;
-    const angle = state.rotationAngle;
+    // 3b. Rasgos astrofísicos de fondo específicos
+    if (profile.special === 'nebula') {
+        const nebGrad = pulsarCtx.createRadialGradient(0, 0, 18 * scale, 0, 0, 130 * scale);
+        nebGrad.addColorStop(0, 'rgba(0, 210, 255, 0.16)');
+        nebGrad.addColorStop(0.45, 'rgba(85, 110, 255, 0.10)');
+        nebGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        pulsarCtx.fillStyle = nebGrad;
+        pulsarCtx.beginPath();
+        pulsarCtx.arc(0, 0, 130 * scale, 0, Math.PI * 2);
+        pulsarCtx.fill();
 
+        // Filamentos sutiles de nebulosa en expansión
+        pulsarCtx.strokeStyle = 'rgba(110, 220, 255, 0.18)';
+        pulsarCtx.lineWidth = Math.max(1.2 * scale, 1);
+        for (let i = 0; i < 3; i++) {
+            const pulseR = ((state.orbitTime * 18 + i * 38) % 114 + 28) * scale;
+            const alpha = Math.max(0, 0.24 - pulseR / (155 * scale) * 0.24);
+            pulsarCtx.strokeStyle = `rgba(0, 224, 255, ${alpha.toFixed(3)})`;
+            pulsarCtx.beginPath();
+            pulsarCtx.arc(0, 0, pulseR, 0, Math.PI * 2);
+            pulsarCtx.stroke();
+        }
+    } else if (profile.special === 'millisecond') {
+        // Anillo de energía de altísima frecuencia (disco de acreción tenue)
+        pulsarCtx.strokeStyle = 'rgba(255, 77, 166, 0.22)';
+        pulsarCtx.lineWidth = Math.max(2 * scale, 1.5);
+        pulsarCtx.beginPath();
+        pulsarCtx.ellipse(0, 0, 96 * scale, 32 * scale, -0.22, 0, Math.PI * 2);
+        pulsarCtx.stroke();
+        pulsarCtx.strokeStyle = 'rgba(255, 190, 225, 0.15)';
+        pulsarCtx.lineWidth = Math.max(1 * scale, 1);
+        pulsarCtx.beginPath();
+        pulsarCtx.ellipse(0, 0, 118 * scale, 40 * scale, -0.22, 0, Math.PI * 2);
+        pulsarCtx.stroke();
+    }
+
+    // 4. Conos de Radiación (con estela de velocidad proporcional al púlsar)
+    const beamLength = profile.beamLength * scale;
+    const beamSpread = profile.beamSpread;
+    const angle = state.rotationAngle;
+    const dynamicTrailArc = profile.trailArc * Math.min(Math.max(warpFactor, 0.25), 1.3);
+
+    // Estela de barrido (motion trail)
+    for (let s = profile.trailSteps; s >= 1; s--) {
+        const frac = s / (profile.trailSteps + 1);
+        const trailAngleOffset = -dynamicTrailArc * frac;
+        const trailAlpha = (1 - frac) * 0.22;
+
+        [angle + trailAngleOffset, angle + Math.PI + trailAngleOffset].forEach(currentA => {
+            pulsarCtx.save();
+            pulsarCtx.rotate(currentA);
+            pulsarCtx.globalAlpha = trailAlpha;
+
+            const tGrad = pulsarCtx.createLinearGradient(0, 0, beamLength * 0.92, 0);
+            tGrad.addColorStop(0, profile.beamMid);
+            tGrad.addColorStop(0.65, profile.beamOuter);
+            tGrad.addColorStop(1, profile.beamFade);
+
+            pulsarCtx.beginPath();
+            pulsarCtx.moveTo(0, 0);
+            pulsarCtx.lineTo(beamLength * 0.92, -Math.tan(beamSpread) * beamLength * 0.92);
+            pulsarCtx.lineTo(beamLength * 0.92, Math.tan(beamSpread) * beamLength * 0.92);
+            pulsarCtx.closePath();
+            pulsarCtx.fillStyle = tGrad;
+            pulsarCtx.fill();
+            pulsarCtx.restore();
+        });
+    }
+
+    // Haz principal
     [angle, angle + Math.PI].forEach(currentA => {
         pulsarCtx.save();
         pulsarCtx.rotate(currentA);
 
         const beamGrad = pulsarCtx.createLinearGradient(0, 0, beamLength, 0);
-        beamGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-        beamGrad.addColorStop(0.3, 'rgba(0, 242, 254, 0.7)');
-        beamGrad.addColorStop(0.7, 'rgba(138, 43, 226, 0.35)');
-        beamGrad.addColorStop(1, 'rgba(0, 242, 254, 0)');
+        beamGrad.addColorStop(0, profile.beamInner);
+        beamGrad.addColorStop(0.3, profile.beamMid);
+        beamGrad.addColorStop(0.7, profile.beamOuter);
+        beamGrad.addColorStop(1, profile.beamFade);
 
         pulsarCtx.beginPath();
         pulsarCtx.moveTo(0, 0);
@@ -714,31 +973,115 @@ function renderObservatory(dt) {
         pulsarCtx.restore();
     });
 
-    // 5. Líneas de Campo Magnético Dipolar
-    pulsarCtx.strokeStyle = 'rgba(79, 172, 254, 0.28)';
+    // 5. Líneas de Campo Magnético Dipolar (densidad y escala propias)
+    pulsarCtx.strokeStyle = profile.fieldColor;
     pulsarCtx.lineWidth = Math.max(1 * scale, 1);
-    for (let r = 26 * scale; r <= 75 * scale; r += 16 * scale) {
+    const loopSpacing = (16 * profile.fieldScale) * scale;
+    const startR = (24 * profile.fieldScale) * scale;
+    for (let i = 0; i < profile.fieldCount; i++) {
+        const r = startR + i * loopSpacing;
         pulsarCtx.beginPath();
-        pulsarCtx.ellipse(0, 0, r * 1.5, r * 0.6, angle + Math.PI / 2, 0, Math.PI * 2);
+        pulsarCtx.ellipse(0, 0, r * 1.5, r * 0.58, angle + Math.PI / 2, 0, Math.PI * 2);
         pulsarCtx.stroke();
     }
 
-    // 6. Núcleo de la Estrella de Neutrones (Hiperdensa)
-    const coreRadius = Math.max(18 * scale, 12);
+    // 5b. Sistemas especiales en órbita (Lich exoplanetas / Doble púlsar binario)
+    if (profile.special === 'exoplanets') {
+        const planets = [
+            { rx: 68, ry: 22, speed: 1.4, size: 3.0, color: '#7ce8ff' },
+            { rx: 98, ry: 31, speed: 0.9, size: 4.5, color: '#f3a6ff' },
+            { rx: 128, ry: 41, speed: 0.58, size: 4.0, color: '#ffd180' }
+        ];
+        planets.forEach((pl, idx) => {
+            pulsarCtx.save();
+            pulsarCtx.rotate(-0.18);
+            pulsarCtx.strokeStyle = 'rgba(220, 175, 255, 0.24)';
+            pulsarCtx.lineWidth = Math.max(0.9 * scale, 0.8);
+            pulsarCtx.beginPath();
+            pulsarCtx.ellipse(0, 0, pl.rx * scale, pl.ry * scale, 0, 0, Math.PI * 2);
+            pulsarCtx.stroke();
+
+            const theta = state.orbitTime * pl.speed + idx * 2.1;
+            const px = Math.cos(theta) * pl.rx * scale;
+            const py = Math.sin(theta) * pl.ry * scale;
+            pulsarCtx.beginPath();
+            pulsarCtx.arc(px, py, pl.size * scale, 0, Math.PI * 2);
+            pulsarCtx.fillStyle = pl.color;
+            pulsarCtx.shadowColor = pl.color;
+            pulsarCtx.shadowBlur = 8 * scale;
+            pulsarCtx.fill();
+            pulsarCtx.shadowBlur = 0;
+            pulsarCtx.restore();
+        });
+    } else if (profile.special === 'binary') {
+        pulsarCtx.save();
+        pulsarCtx.rotate(0.28);
+        pulsarCtx.strokeStyle = 'rgba(255, 130, 195, 0.28)';
+        pulsarCtx.setLineDash([4 * scale, 4 * scale]);
+        pulsarCtx.lineWidth = Math.max(1 * scale, 1);
+        pulsarCtx.beginPath();
+        pulsarCtx.ellipse(0, 0, 108 * scale, 38 * scale, 0, 0, Math.PI * 2);
+        pulsarCtx.stroke();
+        pulsarCtx.setLineDash([]);
+
+        const theta = state.orbitTime * 1.15;
+        const bx = Math.cos(theta) * 108 * scale;
+        const by = Math.sin(theta) * 38 * scale;
+
+        // Púlsar B compañero
+        pulsarCtx.save();
+        pulsarCtx.translate(bx, by);
+        const compAngle = state.rotationAngle * 0.22;
+        [compAngle, compAngle + Math.PI].forEach(ca => {
+            pulsarCtx.save();
+            pulsarCtx.rotate(ca);
+            const cBeam = pulsarCtx.createLinearGradient(0, 0, 34 * scale, 0);
+            cBeam.addColorStop(0, 'rgba(255, 220, 240, 0.8)');
+            cBeam.addColorStop(1, 'rgba(255, 92, 173, 0)');
+            pulsarCtx.beginPath();
+            pulsarCtx.moveTo(0, 0);
+            pulsarCtx.lineTo(34 * scale, -5 * scale);
+            pulsarCtx.lineTo(34 * scale, 5 * scale);
+            pulsarCtx.closePath();
+            pulsarCtx.fillStyle = cBeam;
+            pulsarCtx.fill();
+            pulsarCtx.restore();
+        });
+        pulsarCtx.beginPath();
+        pulsarCtx.arc(0, 0, 7 * scale, 0, Math.PI * 2);
+        pulsarCtx.fillStyle = '#ff85c2';
+        pulsarCtx.shadowColor = '#ff5cad';
+        pulsarCtx.shadowBlur = 12 * scale;
+        pulsarCtx.fill();
+        pulsarCtx.shadowBlur = 0;
+        pulsarCtx.restore();
+        pulsarCtx.restore();
+    }
+
+    // 6. Núcleo de la Estrella de Neutrones (tamaño y color propios)
+    const coreRadius = Math.max(profile.coreRadius * scale, 10);
     const coreGrad = pulsarCtx.createRadialGradient(0, 0, 2, 0, 0, coreRadius);
-    coreGrad.addColorStop(0, '#ffffff');
-    coreGrad.addColorStop(0.4, '#a6f0ff');
-    coreGrad.addColorStop(0.8, '#00d4ff');
-    coreGrad.addColorStop(1, '#052345');
+    coreGrad.addColorStop(0, profile.coreInner);
+    coreGrad.addColorStop(0.4, profile.coreMid);
+    coreGrad.addColorStop(0.8, profile.coreOuter);
+    coreGrad.addColorStop(1, profile.coreEdge);
 
     pulsarCtx.beginPath();
     pulsarCtx.arc(0, 0, coreRadius, 0, Math.PI * 2);
     pulsarCtx.fillStyle = coreGrad;
-    pulsarCtx.shadowColor = '#00f2fe';
-    pulsarCtx.shadowBlur = 20 * scale;
+    pulsarCtx.shadowColor = profile.coreOuter;
+    pulsarCtx.shadowBlur = 22 * scale;
     pulsarCtx.fill();
     pulsarCtx.shadowBlur = 0;
 
+    pulsarCtx.restore();
+
+    // 7. Etiqueta discreta del perfil visual en la esquina superior izquierda del canvas
+    pulsarCtx.save();
+    pulsarCtx.font = `${Math.round(11 * Math.max(scale, 0.85))}px "JetBrains Mono", monospace`;
+    pulsarCtx.fillStyle = profile.waveColor;
+    pulsarCtx.globalAlpha = 0.88;
+    pulsarCtx.fillText(`● ${profile.label.toUpperCase()}`, 14 * Math.max(scale, 0.9), 22 * Math.max(scale, 0.9));
     pulsarCtx.restore();
 }
 
@@ -748,6 +1091,9 @@ function renderObservatory(dt) {
 function renderWaveform() {
     const width = dom.waveformCanvas.width;
     const height = dom.waveformCanvas.height;
+    const profile = state.selectedPulsar ? getPulsarVisualProfile(state.selectedPulsar) : null;
+    const strokeColor = profile ? profile.waveColor : '#00f2fe';
+    const glowColor = profile ? profile.waveGlow : 'rgba(0, 242, 254, 0.8)';
 
     waveCtx.fillStyle = 'rgba(5, 7, 13, 0.4)';
     waveCtx.fillRect(0, 0, width, height);
@@ -761,20 +1107,23 @@ function renderWaveform() {
     waveCtx.stroke();
 
     if (!audioNodes.analyser || !state.isPlaying) {
-        // Línea plana en reposo con brillo tenue
-        waveCtx.strokeStyle = 'rgba(0, 242, 254, 0.25)';
+        // Línea plana en reposo con brillo tenue del púlsar activo
+        waveCtx.save();
+        waveCtx.strokeStyle = strokeColor;
+        waveCtx.globalAlpha = 0.28;
         waveCtx.beginPath();
         waveCtx.moveTo(0, height / 2);
         waveCtx.lineTo(width, height / 2);
         waveCtx.stroke();
+        waveCtx.restore();
         return;
     }
 
     const values = audioNodes.analyser.getValue();
     waveCtx.beginPath();
     waveCtx.lineWidth = 2;
-    waveCtx.strokeStyle = '#00f2fe';
-    waveCtx.shadowColor = 'rgba(0, 242, 254, 0.8)';
+    waveCtx.strokeStyle = strokeColor;
+    waveCtx.shadowColor = glowColor;
     waveCtx.shadowBlur = 8;
 
     const sliceWidth = width / values.length;
@@ -828,13 +1177,34 @@ function setupEventListeners() {
     });
 
     // Time Warp Slider
-    dom.speedSlider.addEventListener('input', (e) => {
-        state.timeWarp = parseFloat(e.target.value);
-        dom.speedValue.textContent = `${state.timeWarp.toFixed(1)}x`;
+    const applyTimeWarp = (value) => {
+        state.timeWarp = parseFloat(value);
+        dom.speedSlider.value = state.timeWarp;
+        const label = Math.abs(state.timeWarp - 1.0) < 0.005 ? `${state.timeWarp.toFixed(1)}x (Real)` : `${state.timeWarp.toFixed(2)}x`;
+        dom.speedValue.textContent = label;
+        if (dom.hudRatio) {
+            dom.hudRatio.textContent = `${state.timeWarp >= 1 ? state.timeWarp.toFixed(1) : state.timeWarp.toFixed(2)}x`;
+        }
+        dom.warpPresetBtns.forEach(btn => {
+            const btnVal = parseFloat(btn.dataset.speed);
+            btn.classList.toggle('active', Math.abs(btnVal - state.timeWarp) < 0.005);
+        });
 
         if (state.isPlaying) {
             startSonification();
+        } else {
+            updateToneCodePreview();
         }
+    };
+
+    dom.speedSlider.addEventListener('input', (e) => {
+        applyTimeWarp(e.target.value);
+    });
+
+    dom.warpPresetBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            applyTimeWarp(btn.dataset.speed);
+        });
     });
 
     // Selector de Modo de Sonificación

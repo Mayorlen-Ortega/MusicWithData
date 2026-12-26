@@ -14,7 +14,7 @@
     <!-- Tone.js CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
     
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
     <!-- Fondo estelar animado -->
@@ -35,18 +35,12 @@
                 </div>
             </div>
 
-            <!-- Master Audio Switch & Status -->
+            <!-- Master Audio Status -->
             <div class="header-controls">
                 <div class="audio-status-pill" id="audioStatusPill">
                     <span class="status-indicator" id="statusIndicator"></span>
-                    <span id="audioStatusText">Audio: En espera (Requiere activación)</span>
+                    <span id="audioStatusText">Audio: Listo al reproducir</span>
                 </div>
-                <button id="btnInitAudio" class="btn btn-primary glow-button">
-                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                    </svg>
-                    <span>Activar Audio Tone.js</span>
-                </button>
             </div>
         </header>
 
@@ -111,6 +105,15 @@
                     </div>
                 </div>
 
+                <!-- Leyenda científica de falso color por banda electromagnética -->
+                <div class="emission-legend" aria-label="Leyenda de falso color por banda de emisión">
+                    <span class="legend-title">Falso color por emisión:</span>
+                    <span class="legend-item"><span class="legend-dot band-radio"></span>Radio</span>
+                    <span class="legend-item"><span class="legend-dot band-optical"></span>Óptico</span>
+                    <span class="legend-item"><span class="legend-dot band-xray"></span>Rayos X</span>
+                    <span class="legend-item"><span class="legend-dot band-gamma"></span>Rayos Gamma</span>
+                </div>
+
                 <!-- Osciloscopio / Analizador de audio Tone.js -->
                 <div class="waveform-container">
                     <div class="waveform-header">
@@ -123,7 +126,7 @@
                 <!-- Barra de Transporte / Playback -->
                 <div class="playback-bar">
                     <div class="playback-controls">
-                        <button id="btnPlayPause" class="btn btn-playback" disabled title="Iniciar/Pausar Sonificación">
+                        <button id="btnPlayPause" class="btn btn-playback" title="Iniciar/Pausar Sonificación">
                             <svg id="playIcon" class="playback-svg" viewBox="0 0 24 24" fill="currentColor">
                                 <polygon points="5 3 19 12 5 21 5 3"></polygon>
                             </svg>
@@ -134,7 +137,7 @@
                             <span id="playPauseText">Reproducir Sonificación</span>
                         </button>
 
-                        <button id="btnMute" class="btn btn-secondary" disabled title="Silenciar">
+                        <button id="btnMute" class="btn btn-secondary" title="Silenciar">
                             <span id="muteIcon">🔊</span>
                         </button>
                     </div>
@@ -204,19 +207,6 @@
                                 </p>
                             </div>
                         </label>
-
-                        <label class="mode-option" id="modeOption3">
-                            <input type="radio" name="sonificationMode" value="musical">
-                            <div class="mode-card-content">
-                                <div class="mode-title-row">
-                                    <span class="mode-name">3. Intervalo Musical &amp; Escala</span>
-                                    <span class="badge-mini">Armónico</span>
-                                </div>
-                                <p class="mode-details">
-                                    Utiliza el intervalo temporal acoplado al Tone.Transport para crear patrones armónicos cósmicos.
-                                </p>
-                            </div>
-                        </label>
                     </div>
 
                     <!-- Sliders de Modulación en Tiempo Real -->
@@ -279,6 +269,6 @@
     </div>
 
     <!-- Script principal -->
-    <script src="app.js?v=9"></script>
+    <script src="app.js?v=11"></script>
 </body>
 </html>

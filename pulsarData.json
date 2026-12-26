@@ -6,7 +6,8 @@
         "periodSeconds": 0.0331,
         "frequencyHz": 30.21,
         "distanceKpc": 2.0,
-        "constellation": "Taurus"
+        "constellation": "Taurus",
+        "emissionBands": ["radio", "optical", "xray", "gamma"]
     },
     {
         "id": "psr-b0833-45",
@@ -15,7 +16,8 @@
         "periodSeconds": 0.0893,
         "frequencyHz": 11.20,
         "distanceKpc": 0.287,
-        "constellation": "Vela"
+        "constellation": "Vela",
+        "emissionBands": ["radio", "optical", "xray", "gamma"]
     },
     {
         "id": "psr-b1919-21",
@@ -24,7 +26,8 @@
         "periodSeconds": 1.3373,
         "frequencyHz": 0.747,
         "distanceKpc": 0.7,
-        "constellation": "Vulpecula"
+        "constellation": "Vulpecula",
+        "emissionBands": ["radio"]
     },
     {
         "id": "psr-j1748-2446ad",
@@ -33,7 +36,8 @@
         "periodSeconds": 0.001395,
         "frequencyHz": 716.0,
         "distanceKpc": 5.5,
-        "constellation": "Sagittarius"
+        "constellation": "Sagittarius",
+        "emissionBands": ["radio", "xray"]
     },
     {
         "id": "psr-b1257-12",
@@ -42,7 +46,8 @@
         "periodSeconds": 0.0062185,
         "frequencyHz": 160.82,
         "distanceKpc": 0.710,
-        "constellation": "Virgo"
+        "constellation": "Virgo",
+        "emissionBands": ["radio"]
     },
     {
         "id": "psr-j0737-3039a",
@@ -51,6 +56,7 @@
         "periodSeconds": 0.022699,
         "frequencyHz": 44.05,
         "distanceKpc": 1.15,
-        "constellation": "Puppis"
+        "constellation": "Puppis",
+        "emissionBands": ["radio", "xray"]
     }
 ]

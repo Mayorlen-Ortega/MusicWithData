@@ -482,13 +482,13 @@ html, body {
 
 .pulsar-card.selected {
     background: rgba(0, 242, 254, 0.08);
-    border-color: var(--border-active);
-    box-shadow: 0 0 16px rgba(0, 242, 254, 0.15);
+    border-color: var(--card-accent, var(--border-active));
+    box-shadow: 0 0 16px color-mix(in srgb, var(--card-accent, var(--pulsar-cyan)) 22%, transparent);
 }
 
 .pulsar-card.selected::before {
-    background: var(--pulsar-cyan);
-    box-shadow: 0 0 8px var(--pulsar-cyan);
+    background: var(--card-accent, var(--pulsar-cyan));
+    box-shadow: 0 0 8px var(--card-accent, var(--pulsar-cyan));
 }
 
 .card-header-line {
@@ -1028,6 +1028,108 @@ html, body {
     display: flex;
     align-items: center;
     gap: 6px;
+}
+
+/* Bandas de Emisión Electromagnética (Falso Color NASA/Chandra/Fermi) */
+.emission-bands {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 5px 0 6px;
+}
+
+.band-pill {
+    font-family: var(--font-code);
+    font-size: 0.62rem;
+    font-weight: 500;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    border: 1px solid transparent;
+    letter-spacing: 0.2px;
+    line-height: 1.4;
+}
+
+.band-pill.band-radio {
+    color: #ffb37a;
+    background: rgba(255, 138, 61, 0.14);
+    border-color: rgba(255, 138, 61, 0.38);
+}
+
+.band-pill.band-optical {
+    color: #fff0a8;
+    background: rgba(255, 228, 122, 0.13);
+    border-color: rgba(255, 228, 122, 0.36);
+}
+
+.band-pill.band-xray {
+    color: #8ce0ff;
+    background: rgba(41, 182, 255, 0.14);
+    border-color: rgba(41, 182, 255, 0.40);
+}
+
+.band-pill.band-gamma {
+    color: #e4a6ff;
+    background: rgba(196, 77, 255, 0.16);
+    border-color: rgba(196, 77, 255, 0.44);
+}
+
+.emission-legend {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 4px 10px;
+    background: rgba(8, 13, 25, 0.65);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    font-size: 0.68rem;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+}
+
+.legend-title {
+    font-family: var(--font-code);
+    color: var(--text-muted);
+    font-size: 0.64rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-code);
+    font-size: 0.66rem;
+    color: var(--text-primary);
+}
+
+.legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.legend-dot.band-radio {
+    background: #ff8a3d;
+    box-shadow: 0 0 6px rgba(255, 138, 61, 0.75);
+}
+
+.legend-dot.band-optical {
+    background: #ffe47a;
+    box-shadow: 0 0 6px rgba(255, 228, 122, 0.75);
+}
+
+.legend-dot.band-xray {
+    background: #29b6ff;
+    box-shadow: 0 0 6px rgba(41, 182, 255, 0.75);
+}
+
+.legend-dot.band-gamma {
+    background: #c44dff;
+    box-shadow: 0 0 6px rgba(196, 77, 255, 0.8);
 }
 
 /* Pantallas móviles o ventana extremadamente reducida */

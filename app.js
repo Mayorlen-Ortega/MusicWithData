@@ -20,7 +20,7 @@ const FALLBACK_PULSARS = [
         frequencyHz: 30.21,
         distanceKpc: 2.0,
         constellation: "Taurus",
-        musicalInterval: "32n"
+        emissionBands: ["radio", "optical", "xray", "gamma"]
     },
     {
         id: "psr-b0833-45",
@@ -30,7 +30,7 @@ const FALLBACK_PULSARS = [
         frequencyHz: 11.20,
         distanceKpc: 0.287,
         constellation: "Vela",
-        musicalInterval: "16n"
+        emissionBands: ["radio", "optical", "xray", "gamma"]
     },
     {
         id: "psr-b1919-21",
@@ -40,7 +40,7 @@ const FALLBACK_PULSARS = [
         frequencyHz: 0.747,
         distanceKpc: 0.7,
         constellation: "Vulpecula",
-        musicalInterval: "4n"
+        emissionBands: ["radio"]
     },
     {
         id: "psr-j1748-2446ad",
@@ -49,7 +49,8 @@ const FALLBACK_PULSARS = [
         periodSeconds: 0.001395,
         frequencyHz: 716.0,
         distanceKpc: 5.5,
-        constellation: "Sagittarius"
+        constellation: "Sagittarius",
+        emissionBands: ["radio", "xray"]
     },
     {
         id: "psr-b1257-12",
@@ -58,7 +59,8 @@ const FALLBACK_PULSARS = [
         periodSeconds: 0.0062185,
         frequencyHz: 160.82,
         distanceKpc: 0.710,
-        constellation: "Virgo"
+        constellation: "Virgo",
+        emissionBands: ["radio"]
     },
     {
         id: "psr-j0737-3039a",
@@ -67,9 +69,48 @@ const FALLBACK_PULSARS = [
         periodSeconds: 0.022699,
         frequencyHz: 44.05,
         distanceKpc: 1.15,
-        constellation: "Puppis"
+        constellation: "Puppis",
+        emissionBands: ["radio", "xray"]
     }
 ];
+
+// Convención científica de falso color por banda electromagnética (estilo NASA/Chandra/Fermi)
+const EMISSION_BAND_META = {
+    radio: {
+        label: 'Radio',
+        short: 'Radio',
+        hex: '#ff8a3d',
+        light: '#ffd1ab',
+        edge: '#3d1900',
+        rgb: '255, 138, 61'
+    },
+    optical: {
+        label: 'Óptico',
+        short: 'Óptico',
+        hex: '#ffe47a',
+        light: '#fff5c7',
+        edge: '#3d3000',
+        rgb: '255, 228, 122'
+    },
+    xray: {
+        label: 'Rayos X',
+        short: 'X',
+        hex: '#29b6ff',
+        light: '#b8e8ff',
+        edge: '#04253f',
+        rgb: '41, 182, 255'
+    },
+    gamma: {
+        label: 'Rayos Gamma',
+        short: 'Gamma',
+        hex: '#c44dff',
+        light: '#f0c4ff',
+        edge: '#2b0947',
+        rgb: '196, 77, 255'
+    }
+};
+
+const BAND_ENERGY_ORDER = ['radio', 'optical', 'xray', 'gamma'];
 
 // --- 2. ESTADO GLOBAL DE LA APLICACIÓN ---
 const state = {
@@ -77,7 +118,7 @@ const state = {
     selectedPulsar: null,
     isPlaying: false,
     audioInitialized: false,
-    mode: "radio", // 'radio' | 'drone' | 'musical'
+    mode: "radio", // 'radio' | 'drone'
     timeWarp: 1.0,
     isMuted: false,
     flashIntensity: 0,
@@ -87,7 +128,6 @@ const state = {
 
 // --- 3. REFERENCIAS AL DOM ---
 const dom = {
-    btnInitAudio: document.getElementById('btnInitAudio'),
     audioStatusPill: document.getElementById('audioStatusPill'),
     statusIndicator: document.getElementById('statusIndicator'),
     audioStatusText: document.getElementById('audioStatusText'),
@@ -130,7 +170,6 @@ let audioNodes = {
     noiseSynth: null,
     droneSynth: null,
     lfo: null,
-    polySynth: null,
     scheduledEventId: null
 };
 
@@ -147,6 +186,7 @@ async function initAudioEngine() {
 
         // Master Volume
         audioNodes.masterVol = new Tone.Volume(-6);
+        audioNodes.masterVol.mute = state.isMuted;
 
         // Analizador de forma de onda para el osciloscopio en tiempo real
         audioNodes.analyser = new Tone.Analyser("waveform", 256);
@@ -220,19 +260,6 @@ async function initAudioEngine() {
         audioNodes.lfo.connect(audioNodes.droneSynth.volume);
         audioNodes.lfo.start();
 
-        // -------------------------------------------------------------
-        // Sintetizador 3: Modo Musical (Polifónico para acordes/escalas)
-        // -------------------------------------------------------------
-        audioNodes.polySynth = new Tone.PolySynth(Tone.Synth, {
-            oscillator: { type: "triangle" },
-            envelope: {
-                attack: 0.02,
-                decay: 0.2,
-                sustain: 0.2,
-                release: 0.8
-            }
-        }).connect(audioNodes.filter);
-
         state.audioInitialized = true;
         updateAudioStatusUI(true);
 
@@ -254,13 +281,6 @@ function updateAudioStatusUI(active) {
         dom.audioStatusText.textContent = `Tone.js Activo (${Tone.context.sampleRate || 44100} Hz)`;
         dom.waveformStatus.classList.add('active');
         dom.waveformStatus.textContent = 'Canal Abierto';
-        dom.btnInitAudio.innerHTML = `
-            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
-            <span>Audio Listo</span>
-        `;
-        dom.btnInitAudio.disabled = true;
     }
 }
 
@@ -304,8 +324,6 @@ async function startSonification() {
         playRadioMode(effectivePeriod);
     } else if (state.mode === "drone") {
         playDroneMode(effectiveFreq, effectivePeriod);
-    } else if (state.mode === "musical") {
-        playMusicalMode(pulsar);
     }
 
     updateToneCodePreview();
@@ -329,9 +347,6 @@ function stopSonification(updateUI = true) {
     // Detener notas de sintes continuos
     if (audioNodes.droneSynth) {
         audioNodes.droneSynth.triggerRelease();
-    }
-    if (audioNodes.polySynth) {
-        audioNodes.polySynth.releaseAll();
     }
 
     if (updateUI) {
@@ -392,34 +407,6 @@ function playDroneMode(freqHz, periodSeconds) {
     audioNodes.scheduledEventId = Tone.Transport.scheduleRepeat(() => {
         triggerPulseFlash();
     }, periodSeconds);
-}
-
-function getDerivedMusicalInterval(periodSeconds) {
-    if (periodSeconds >= 1.0) return "4n";
-    if (periodSeconds >= 0.08) return "8n";
-    if (periodSeconds >= 0.02) return "16n";
-    return "32n";
-}
-
-/**
- * MODO 3: Intervalos Musicales y Escala Armónica
- */
-function playMusicalMode(pulsar) {
-    Tone.Transport.start();
-
-    // Escala modal interestelar (Re Dórico: D3, E3, F3, G3, A3, B3, C4, D4)
-    const cosmicScale = ["D3", "F3", "G3", "A3", "C4", "D4", "F4", "A4"];
-    let step = 0;
-
-    const interval = pulsar.musicalInterval || getDerivedMusicalInterval(pulsar.periodSeconds);
-
-    audioNodes.scheduledEventId = Tone.Transport.scheduleRepeat((time) => {
-        const note = cosmicScale[step % cosmicScale.length];
-        audioNodes.polySynth.triggerAttackRelease(note, "16n", time, 0.7);
-        step++;
-
-        triggerPulseFlash();
-    }, interval);
 }
 
 /**
@@ -490,12 +477,24 @@ function renderPulsarCards() {
         card.setAttribute('role', 'button');
         card.setAttribute('tabindex', '0');
 
+        const profile = getPulsarVisualProfile(pulsar);
+        card.style.setProperty('--card-accent', profile.coreOuter);
+
+        const bands = (Array.isArray(pulsar.emissionBands) && pulsar.emissionBands.length > 0)
+            ? pulsar.emissionBands
+            : ['radio'];
+        const bandsHtml = bands
+            .filter(b => EMISSION_BAND_META[b])
+            .map(b => `<span class="band-pill band-${b}" title="Emisión en ${EMISSION_BAND_META[b].label}">${EMISSION_BAND_META[b].label}</span>`)
+            .join('');
+
         card.innerHTML = `
             <div class="card-header-line">
                 <span class="pulsar-name">${pulsar.name}</span>
                 <span class="card-constellation">${pulsar.constellation}</span>
             </div>
             <div class="pulsar-common-name">${pulsar.commonName}</div>
+            <div class="emission-bands">${bandsHtml}</div>
             <div class="pulsar-metrics-grid">
                 <div class="metric-item">
                     <span class="metric-label">Período</span>
@@ -582,13 +581,6 @@ const lfo = new Tone.LFO(${p.frequencyHz * state.timeWarp}, -30, 0);
 
 lfo.connect(drone.volume);
 drone.triggerAttack(${p.frequencyHz} * octava);`;
-    } else if (state.mode === "musical") {
-        const interval = p.musicalInterval || getDerivedMusicalInterval(p.periodSeconds);
-        snippet = `// MODO 3: INTERVALOS & ESCALA ARMÓNICA
-Tone.Transport.bpm.value = ${(60 / (p.periodSeconds / state.timeWarp)).toFixed(1)};
-Tone.Transport.scheduleRepeat((time) => {
-    polySynth.triggerAttackRelease(note, "16n", time);
-}, "${interval}");`;
     }
 
     dom.toneCodePreview.innerHTML = `<code>${snippet}</code>`;
@@ -621,176 +613,147 @@ function getPulsarVisualProfile(pulsar) {
     // sin quedar recortados al mismo tope.
     const baseVisualSpeed = 1.2 + Math.pow(freqNorm, 1.15) * 16.8;
 
-    // Paleta por defecto derivada de la energía (frecuencia)
+    // Bandas de emisión electromagnética reales (ordenadas de menor a mayor energía)
+    const rawBands = (Array.isArray(pulsar.emissionBands) && pulsar.emissionBands.length > 0)
+        ? pulsar.emissionBands
+        : ['radio'];
+    const orderedBands = BAND_ENERGY_ORDER.filter(b => rawBands.includes(b));
+    const activeBands = orderedBands.length > 0 ? orderedBands : ['radio'];
+
+    const primaryBandKey = activeBands[activeBands.length - 1];
+    const secondaryBandKey = activeBands.length >= 2
+        ? activeBands[activeBands.length - 2]
+        : activeBands[0];
+    const tertiaryBandKey = activeBands.length >= 3
+        ? activeBands[0]
+        : secondaryBandKey;
+
+    const primaryMeta = EMISSION_BAND_META[primaryBandKey];
+    const secondaryMeta = EMISSION_BAND_META[secondaryBandKey];
+    const tertiaryMeta = EMISSION_BAND_META[tertiaryBandKey];
+    const bandsLabel = activeBands.map(b => EMISSION_BAND_META[b].short).join(' · ');
+
+    // Perfil derivado 100% de sus datos (frecuencia, distancia y bandas de emisión)
     let profile = {
         freqNorm,
         distNorm,
         baseVisualSpeed,
+        activeBands,
         coreInner: '#ffffff',
-        coreMid: '#a6f0ff',
-        coreOuter: '#00d4ff',
-        coreEdge: '#052345',
+        coreMid: primaryMeta.light,
+        coreOuter: primaryMeta.hex,
+        coreEdge: primaryMeta.edge,
         beamInner: 'rgba(255, 255, 255, 0.95)',
-        beamMid: 'rgba(0, 242, 254, 0.72)',
-        beamOuter: 'rgba(138, 43, 226, 0.35)',
-        beamFade: 'rgba(0, 242, 254, 0)',
-        fieldColor: 'rgba(79, 172, 254, 0.28)',
-        flashRGB: '0, 242, 254',
-        flashAltRGB: '79, 172, 254',
-        waveColor: '#00f2fe',
-        waveGlow: 'rgba(0, 242, 254, 0.8)',
-        coreRadius: 16 + (1 - freqNorm) * 6,
-        beamLength: 132 + (1 - distNorm) * 32,
-        beamSpread: 0.16 + freqNorm * 0.22,
+        beamMid: `rgba(${primaryMeta.rgb}, 0.80)`,
+        beamOuter: `rgba(${secondaryMeta.rgb}, 0.42)`,
+        beamFade: `rgba(${tertiaryMeta.rgb}, 0)`,
+        fieldColor: `rgba(${secondaryMeta.rgb}, 0.34)`,
+        flashRGB: primaryMeta.rgb,
+        flashAltRGB: secondaryMeta.rgb,
+        waveColor: primaryMeta.hex,
+        waveGlow: `rgba(${primaryMeta.rgb}, 0.82)`,
+        coreRadius: Math.round(13 + (1 - freqNorm) * 8),
+        beamLength: Math.round(134 + (1 - distNorm) * 28),
+        beamSpread: 0.14 + freqNorm * 0.22,
         fieldCount: 3 + Math.round(freqNorm * 3),
-        fieldScale: 1.0 - freqNorm * 0.28,
-        trailSteps: Math.round(2 + freqNorm * 10),
-        trailArc: 0.08 + freqNorm * 0.42,
+        fieldScale: 1.08 - freqNorm * 0.38,
+        trailSteps: Math.round(1 + freqNorm * 13),
+        trailArc: 0.05 + freqNorm * 0.56,
         special: null,
-        label: 'Púlsar Estándar'
+        label: bandsLabel
     };
 
-    const palettes = {
-        'psr-b1919-21': {
-            // LGM-1: faro de radio clásico, lento y nítido (ámbar/dorado)
-            coreMid: '#ffe6a3',
-            coreOuter: '#ffaa2b',
-            coreEdge: '#3b1e00',
-            beamMid: 'rgba(255, 196, 77, 0.78)',
-            beamOuter: 'rgba(255, 115, 36, 0.34)',
-            beamFade: 'rgba(255, 170, 43, 0)',
-            fieldColor: 'rgba(255, 196, 77, 0.30)',
-            flashRGB: '255, 196, 77',
-            flashAltRGB: '255, 120, 40',
-            waveColor: '#ffbe4f',
-            waveGlow: 'rgba(255, 190, 79, 0.8)',
-            coreRadius: 21,
-            beamLength: 162,
-            beamSpread: 0.13,
-            fieldCount: 3,
-            fieldScale: 1.15,
-            trailSteps: 1,
-            trailArc: 0.05,
-            label: 'Radio Púlsar Lento'
-        },
-        'psr-b0833-45': {
-            // Vela: cercano, joven y brillante (verde-agua / esmeralda cian)
-            coreMid: '#b5ffe8',
-            coreOuter: '#00e6a8',
-            coreEdge: '#033329',
-            beamMid: 'rgba(0, 230, 168, 0.76)',
-            beamOuter: 'rgba(0, 168, 255, 0.36)',
-            beamFade: 'rgba(0, 230, 168, 0)',
-            fieldColor: 'rgba(0, 230, 168, 0.30)',
-            flashRGB: '0, 230, 168',
-            flashAltRGB: '0, 168, 255',
-            waveColor: '#00e6a8',
-            waveGlow: 'rgba(0, 230, 168, 0.8)',
-            coreRadius: 19,
-            beamLength: 158,
-            beamSpread: 0.21,
-            fieldCount: 4,
-            fieldScale: 1.0,
-            trailSteps: 4,
-            trailArc: 0.16,
-            label: 'Púlsar Joven (Vela)'
-        },
-        'psr-b0531-21': {
-            // Crab: remanente de supernova energético (cian eléctrico + nebulosa)
-            coreMid: '#a6f0ff',
-            coreOuter: '#00c8ff',
-            coreEdge: '#052345',
-            beamMid: 'rgba(0, 224, 255, 0.82)',
-            beamOuter: 'rgba(92, 118, 255, 0.42)',
-            beamFade: 'rgba(0, 200, 255, 0)',
-            fieldColor: 'rgba(79, 172, 254, 0.34)',
-            flashRGB: '0, 224, 255',
-            flashAltRGB: '92, 118, 255',
-            waveColor: '#00e0ff',
-            waveGlow: 'rgba(0, 224, 255, 0.8)',
-            coreRadius: 18,
-            beamLength: 152,
-            beamSpread: 0.24,
-            fieldCount: 5,
-            fieldScale: 0.92,
-            trailSteps: 6,
-            trailArc: 0.24,
+    // Rasgos astrofísicos particulares y sutiles matices dentro de una misma clase de emisión
+    if (pulsar.id === 'psr-b0531-21') {
+        // Crab: todo el espectro (Radio + Óptico + X + Gamma); resalta núcleo X-óptico con halo gamma
+        profile = {
+            ...profile,
+            coreMid: EMISSION_BAND_META.optical.light,
+            coreOuter: EMISSION_BAND_META.xray.hex,
+            coreEdge: EMISSION_BAND_META.xray.edge,
+            beamMid: `rgba(${EMISSION_BAND_META.xray.rgb}, 0.82)`,
+            beamOuter: `rgba(${EMISSION_BAND_META.gamma.rgb}, 0.42)`,
+            beamFade: `rgba(${EMISSION_BAND_META.gamma.rgb}, 0)`,
+            fieldColor: `rgba(${EMISSION_BAND_META.optical.rgb}, 0.30)`,
+            flashRGB: EMISSION_BAND_META.xray.rgb,
+            flashAltRGB: EMISSION_BAND_META.gamma.rgb,
+            waveColor: EMISSION_BAND_META.xray.hex,
+            waveGlow: `rgba(${EMISSION_BAND_META.xray.rgb}, 0.85)`,
             special: 'nebula',
-            label: 'Remanente de Supernova'
-        },
-        'psr-j0737-3039a': {
-            // Sistema de doble púlsar (azul cobalto + compañera binaria)
-            coreMid: '#c4d8ff',
-            coreOuter: '#5b8cff',
-            coreEdge: '#0e1b4d',
-            beamMid: 'rgba(91, 140, 255, 0.80)',
-            beamOuter: 'rgba(255, 92, 173, 0.38)',
-            beamFade: 'rgba(91, 140, 255, 0)',
-            fieldColor: 'rgba(130, 165, 255, 0.32)',
-            flashRGB: '91, 140, 255',
-            flashAltRGB: '255, 92, 173',
-            waveColor: '#739eff',
-            waveGlow: 'rgba(115, 158, 255, 0.8)',
-            coreRadius: 15,
-            beamLength: 140,
-            beamSpread: 0.22,
-            fieldCount: 4,
-            fieldScale: 0.85,
-            trailSteps: 7,
-            trailArc: 0.28,
-            special: 'binary',
-            label: 'Sistema Binario'
-        },
-        'psr-b1257-12': {
-            // Lich: púlsar milisegundo con sistema exoplanetario (violeta/amatista + 3 órbitas)
-            coreMid: '#f0c4ff',
-            coreOuter: '#c44dff',
-            coreEdge: '#2b0947',
-            beamMid: 'rgba(196, 77, 255, 0.78)',
-            beamOuter: 'rgba(0, 242, 254, 0.34)',
-            beamFade: 'rgba(196, 77, 255, 0)',
-            fieldColor: 'rgba(196, 110, 255, 0.30)',
-            flashRGB: '196, 77, 255',
-            flashAltRGB: '120, 210, 255',
-            waveColor: '#d070ff',
-            waveGlow: 'rgba(208, 112, 255, 0.8)',
-            coreRadius: 14,
-            beamLength: 136,
-            beamSpread: 0.29,
-            fieldCount: 4,
-            fieldScale: 0.76,
-            trailSteps: 10,
-            trailArc: 0.42,
+            label: `Todo el espectro (${bandsLabel})`
+        };
+    } else if (pulsar.id === 'psr-b0833-45') {
+        // Vela: todo el espectro, célebre como uno de los púlsares de rayos gamma más brillantes
+        profile = {
+            ...profile,
+            coreMid: EMISSION_BAND_META.gamma.light,
+            coreOuter: EMISSION_BAND_META.gamma.hex,
+            coreEdge: EMISSION_BAND_META.gamma.edge,
+            beamMid: `rgba(${EMISSION_BAND_META.gamma.rgb}, 0.82)`,
+            beamOuter: `rgba(${EMISSION_BAND_META.xray.rgb}, 0.40)`,
+            beamFade: `rgba(${EMISSION_BAND_META.xray.rgb}, 0)`,
+            fieldColor: `rgba(${EMISSION_BAND_META.xray.rgb}, 0.32)`,
+            special: null,
+            label: `Dominante Gamma (${bandsLabel})`
+        };
+    } else if (pulsar.id === 'psr-b1919-21') {
+        // LGM-1: radio púlsar clásico (ámbar dorado cálido)
+        profile = {
+            ...profile,
+            coreOuter: '#ffaa2b',
+            coreMid: '#ffe6a3',
+            beamMid: 'rgba(255, 170, 43, 0.80)',
+            beamOuter: 'rgba(255, 102, 43, 0.36)',
+            flashRGB: '255, 170, 43',
+            flashAltRGB: '255, 102, 43',
+            waveColor: '#ffaa2b',
+            waveGlow: 'rgba(255, 170, 43, 0.82)',
+            fieldColor: 'rgba(255, 196, 77, 0.32)',
+            label: `Solo Radio (LGM-1)`
+        };
+    } else if (pulsar.id === 'psr-b1257-12') {
+        // Lich: radio púlsar milisegundo con exoplanetas (coral-naranja rojizo de radio)
+        profile = {
+            ...profile,
+            coreOuter: '#ff6a3d',
+            coreMid: '#ffc8b0',
+            coreEdge: '#3b1005',
+            beamMid: 'rgba(255, 106, 61, 0.80)',
+            beamOuter: 'rgba(255, 174, 77, 0.36)',
+            flashRGB: '255, 106, 61',
+            flashAltRGB: '255, 174, 77',
+            waveColor: '#ff7d52',
+            waveGlow: 'rgba(255, 106, 61, 0.82)',
+            fieldColor: 'rgba(255, 138, 92, 0.32)',
             special: 'exoplanets',
-            label: 'Con Exoplanetas'
-        },
-        'psr-j1748-2446ad': {
-            // El más rápido conocido (716 Hz): magenta-blanco incandescente + estela extrema
-            coreMid: '#ffd6ee',
-            coreOuter: '#ff3b9a',
-            coreEdge: '#400525',
-            beamMid: 'rgba(255, 77, 166, 0.82)',
-            beamOuter: 'rgba(138, 43, 226, 0.44)',
-            beamFade: 'rgba(255, 59, 154, 0)',
-            fieldColor: 'rgba(255, 110, 190, 0.34)',
-            flashRGB: '255, 77, 166',
-            flashAltRGB: '255, 220, 240',
-            waveColor: '#ff5cad',
-            waveGlow: 'rgba(255, 92, 173, 0.85)',
-            coreRadius: 12,
-            beamLength: 155,
-            beamSpread: 0.36,
-            fieldCount: 6,
-            fieldScale: 0.68,
-            trailSteps: 14,
-            trailArc: 0.62,
+            label: `Radio + Exoplanetas`
+        };
+    } else if (pulsar.id === 'psr-j0737-3039a') {
+        // Doble púlsar: radio + rayos X (azul X + compañero radio ámbar)
+        profile = {
+            ...profile,
+            beamOuter: `rgba(${EMISSION_BAND_META.radio.rgb}, 0.42)`,
+            fieldColor: `rgba(${EMISSION_BAND_META.xray.rgb}, 0.32)`,
+            special: 'binary',
+            label: `Binario (${bandsLabel})`
+        };
+    } else if (pulsar.id === 'psr-j1748-2446ad') {
+        // Púlsar milisegundo ultrarrápido: radio + estudios en rayos X (mezcla ámbar-azul cian de alta rotación)
+        profile = {
+            ...profile,
+            coreMid: EMISSION_BAND_META.xray.light,
+            coreOuter: EMISSION_BAND_META.radio.hex,
+            coreEdge: EMISSION_BAND_META.xray.edge,
+            beamMid: `rgba(${EMISSION_BAND_META.xray.rgb}, 0.78)`,
+            beamOuter: `rgba(${EMISSION_BAND_META.radio.rgb}, 0.44)`,
+            fieldColor: `rgba(${EMISSION_BAND_META.radio.rgb}, 0.32)`,
+            flashRGB: EMISSION_BAND_META.xray.rgb,
+            flashAltRGB: EMISSION_BAND_META.radio.rgb,
+            waveColor: '#ff9e5c',
+            waveGlow: `rgba(${EMISSION_BAND_META.radio.rgb}, 0.85)`,
             special: 'millisecond',
-            label: 'Milisegundo Ultrarrápido'
-        }
-    };
-
-    if (palettes[pulsar.id]) {
-        profile = { ...profile, ...palettes[pulsar.id] };
+            label: `Milisegundo (${bandsLabel})`
+        };
     }
 
     return profile;
@@ -905,14 +868,14 @@ function renderObservatory(dt) {
             pulsarCtx.stroke();
         }
     } else if (profile.special === 'millisecond') {
-        // Anillo de energía de altísima frecuencia (disco de acreción tenue)
-        pulsarCtx.strokeStyle = 'rgba(255, 77, 166, 0.22)';
+        // Anillo de energía de altísima frecuencia (radio + rayos X)
+        pulsarCtx.strokeStyle = 'rgba(255, 138, 61, 0.24)';
         pulsarCtx.lineWidth = Math.max(2 * scale, 1.5);
         pulsarCtx.beginPath();
         pulsarCtx.ellipse(0, 0, 96 * scale, 32 * scale, -0.22, 0, Math.PI * 2);
         pulsarCtx.stroke();
-        pulsarCtx.strokeStyle = 'rgba(255, 190, 225, 0.15)';
-        pulsarCtx.lineWidth = Math.max(1 * scale, 1);
+        pulsarCtx.strokeStyle = 'rgba(41, 182, 255, 0.22)';
+        pulsarCtx.lineWidth = Math.max(1.2 * scale, 1);
         pulsarCtx.beginPath();
         pulsarCtx.ellipse(0, 0, 118 * scale, 40 * scale, -0.22, 0, Math.PI * 2);
         pulsarCtx.stroke();
@@ -1016,7 +979,7 @@ function renderObservatory(dt) {
     } else if (profile.special === 'binary') {
         pulsarCtx.save();
         pulsarCtx.rotate(0.28);
-        pulsarCtx.strokeStyle = 'rgba(255, 130, 195, 0.28)';
+        pulsarCtx.strokeStyle = 'rgba(255, 138, 61, 0.30)';
         pulsarCtx.setLineDash([4 * scale, 4 * scale]);
         pulsarCtx.lineWidth = Math.max(1 * scale, 1);
         pulsarCtx.beginPath();
@@ -1028,7 +991,7 @@ function renderObservatory(dt) {
         const bx = Math.cos(theta) * 108 * scale;
         const by = Math.sin(theta) * 38 * scale;
 
-        // Púlsar B compañero
+        // Púlsar B compañero (emisión en radio)
         pulsarCtx.save();
         pulsarCtx.translate(bx, by);
         const compAngle = state.rotationAngle * 0.22;
@@ -1036,8 +999,8 @@ function renderObservatory(dt) {
             pulsarCtx.save();
             pulsarCtx.rotate(ca);
             const cBeam = pulsarCtx.createLinearGradient(0, 0, 34 * scale, 0);
-            cBeam.addColorStop(0, 'rgba(255, 220, 240, 0.8)');
-            cBeam.addColorStop(1, 'rgba(255, 92, 173, 0)');
+            cBeam.addColorStop(0, 'rgba(255, 224, 195, 0.85)');
+            cBeam.addColorStop(1, 'rgba(255, 138, 61, 0)');
             pulsarCtx.beginPath();
             pulsarCtx.moveTo(0, 0);
             pulsarCtx.lineTo(34 * scale, -5 * scale);
@@ -1049,8 +1012,8 @@ function renderObservatory(dt) {
         });
         pulsarCtx.beginPath();
         pulsarCtx.arc(0, 0, 7 * scale, 0, Math.PI * 2);
-        pulsarCtx.fillStyle = '#ff85c2';
-        pulsarCtx.shadowColor = '#ff5cad';
+        pulsarCtx.fillStyle = '#ff9c59';
+        pulsarCtx.shadowColor = '#ff8a3d';
         pulsarCtx.shadowBlur = 12 * scale;
         pulsarCtx.fill();
         pulsarCtx.shadowBlur = 0;
@@ -1149,29 +1112,21 @@ function renderWaveform() {
 
 // --- 8. CONFIGURACIÓN DE EVENT LISTENERS ---
 function setupEventListeners() {
-    // Botón Activar Audio Tone.js
-    dom.btnInitAudio.addEventListener('click', async () => {
-        await initAudioEngine();
-    });
-
-    // Play / Pause
+    // Play / Pause (inicializa Tone.js automáticamente en el primer clic)
     dom.btnPlayPause.addEventListener('click', async () => {
-        if (!state.audioInitialized) {
-            await initAudioEngine();
-        }
-
         if (state.isPlaying) {
             stopSonification(true);
         } else {
-            startSonification();
+            await startSonification();
         }
     });
 
     // Mute
     dom.btnMute.addEventListener('click', () => {
-        if (!audioNodes.masterVol) return;
         state.isMuted = !state.isMuted;
-        audioNodes.masterVol.mute = state.isMuted;
+        if (audioNodes.masterVol) {
+            audioNodes.masterVol.mute = state.isMuted;
+        }
         dom.muteIcon.textContent = state.isMuted ? '🔇' : '🔊';
         dom.btnMute.title = state.isMuted ? 'Reanudar Audio' : 'Silenciar';
     });
@@ -1219,8 +1174,7 @@ function setupEventListeners() {
 
                 const modeLabels = {
                     radio: "Modo: Radioastronómico",
-                    drone: "Modo: Tono Continuo",
-                    musical: "Modo: Armónico / Escala"
+                    drone: "Modo: Tono Continuo"
                 };
                 dom.currentModeTag.textContent = modeLabels[state.mode] || "Modo Activo";
 
